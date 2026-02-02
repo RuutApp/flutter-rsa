@@ -2,11 +2,11 @@
 # To learn more about a Podspec see http://guides.cocoapods.org/syntax/podspec.html.
 # Run `pod lib lint fast_rsa.podspec' to validate before publishing.
 #
+shared_lib = File.join(__dir__, "librsa_bridge.a").gsub(/ /, '\ ')
 
-xcframework_path = File.join(__dir__, "RSABridge.xcframework").gsub(/ /, '\ ')
 Pod::Spec.new do |s|
   s.name             = 'fast_rsa'
-  s.version          = '0.7.0'
+  s.version          = '0.6.0'
   s.summary          = 'library for use RSA.'
   s.description      = <<-DESC
 library for use RSA.
@@ -16,22 +16,14 @@ library for use RSA.
   s.author           = { 'Gerson Alexander Pardo Gamez' => 'jeral17@gmail.com' }
   s.source           = { :path => '.' }
   s.source_files =  'Classes/**/*'
-
+  s.public_header_files = 'Classes/**/*.h'
+  s.vendored_libraries  = '*.a'
   s.dependency 'Flutter'
-  s.platform = :ios, '12.0'
-  s.vendored_frameworks = 'RSABridge.xcframework'
-  s.static_framework = true
-  s.xcconfig = {
-    'OTHER_LDFLAGS[sdk=iphoneos*]' => "$(inherited) -ObjC -force_load #{xcframework_path}/ios-arm64/RSABridge.framework/RSABridge",
-    'OTHER_LDFLAGS[sdk=iphonesimulator*]' => "$(inherited) -ObjC -force_load #{xcframework_path}/ios-arm64_x86_64-simulator/RSABridge.framework/RSABridge",
-    'OTHER_LDFLAGS[sdk=maccatalyst*]' => "$(inherited) -ObjC -force_load #{xcframework_path}/ios-arm64_x86_64-maccatalyst/RSABridge.framework/RSABridge"
-  }
+  s.platform = :ios, '8.0'
+  s.xcconfig = { 'OTHER_LDFLAGS' => "-force_load '#{shared_lib}'"}
   # Flutter.framework does not contain a i386 slice. Only x86_64 simulators are supported.
-  s.pod_target_xcconfig = {
-    'DEFINES_MODULE' => 'YES',
-    'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386'
-  }
-
+  s.pod_target_xcconfig = {  'DEFINES_MODULE' => 'YES', 'VALID_ARCHS[sdk=iphonesimulator*]' => 'x86_64', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'arm64' }
+  s.user_target_xcconfig = { 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'arm64' }
   s.swift_version = '5.0'
 
 end

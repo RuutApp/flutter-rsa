@@ -1,13 +1,15 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class InputWidget extends StatefulWidget {
   const InputWidget({
-    super.key,
+    Key? key,
     required this.result,
     required String title,
     required Function(TextEditingController) onPressed,
   })  : onPressed = onPressed,
-        title = title;
+        title = title,
+        super(key: key);
 
   final Function(TextEditingController) onPressed;
   final String title;
@@ -45,11 +47,12 @@ class _InputWidgetState extends State<InputWidget> {
           TextField(
             autofocus: false,
             focusNode: _focusNode,
-            decoration: const InputDecoration(labelText: "Message"),
+            decoration: InputDecoration(labelText: "Message"),
             controller: _controller,
-            key: const Key("message"),
+            key: Key("message"),
           ),
           ElevatedButton(
+            child: Text(widget.title),
             onPressed: () async {
               _focusNode!.unfocus();
               await widget.onPressed(_controller);
@@ -57,17 +60,16 @@ class _InputWidgetState extends State<InputWidget> {
                 _loading = false;
               });
             },
-            key: const Key("button"),
-            child: Text(widget.title),
+            key: Key("button"),
           ),
           (_loading)
               ? Text(
                   widget.result,
-                  key: const Key("loading"),
+                  key: Key("loading"),
                 )
               : Text(
                   widget.result,
-                  key: const Key("result"),
+                  key: Key("result"),
                 )
         ],
       ),

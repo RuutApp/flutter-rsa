@@ -1,16 +1,22 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:fast_rsa/fast_rsa.dart';
 
-import 'package:fast_rsa_example/shared/button_widget.dart';
-import 'package:fast_rsa_example/shared/input_widget.dart';
-import 'package:fast_rsa_example/shared/title_widget.dart';
+import 'package:rsa_example/main.dart';
+import 'package:rsa_example/shared/button_widget.dart';
+import 'package:rsa_example/shared/input_widget.dart';
+import 'package:rsa_example/shared/title_widget.dart';
 
 class SignAndVerifyPKCS extends StatefulWidget {
   const SignAndVerifyPKCS({
-    super.key,
+    Key? key,
     required this.title,
     required PKCS12KeyPair keyPair,
-  }) : keyPair = keyPair;
+  })  : keyPair = keyPair,
+        super(key: key);
 
   final PKCS12KeyPair keyPair;
   final String title;
@@ -34,7 +40,7 @@ class _SignAndVerifyPKCSState extends State<SignAndVerifyPKCS> {
             TitleWidget(widget.title),
             InputWidget(
               title: "Sign",
-              key: const Key("sign"),
+              key: Key("sign"),
               result: _signed,
               onPressed: (controller) async {
                 var result = await RSA.signPKCS1v15(
@@ -50,7 +56,7 @@ class _SignAndVerifyPKCSState extends State<SignAndVerifyPKCS> {
             ),
             ButtonWidget(
               title: "Verify",
-              key: const Key("verify"),
+              key: Key("verify"),
               result: _valid,
               onPressed: () async {
                 var result = await RSA.verifyPKCS1v15(

@@ -1,13 +1,15 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class ButtonWidget extends StatefulWidget {
   const ButtonWidget({
-    super.key,
+    Key? key,
     required this.result,
     required String title,
     required Function onPressed,
   })  : onPressed = onPressed,
-        title = title;
+        title = title,
+        super(key: key);
 
   final Function onPressed;
   final String title;
@@ -27,23 +29,23 @@ class _ButtonWidgetState extends State<ButtonWidget> {
       child: Column(
         children: <Widget>[
           ElevatedButton(
+            child: Text(widget.title),
             onPressed: () async {
               await widget.onPressed();
               setState(() {
                 _loading = false;
               });
             },
-            key: const Key("button"),
-            child: Text(widget.title),
+            key: Key("button"),
           ),
           (_loading)
               ? Text(
                   widget.result,
-                  key: const Key("loading"),
+                  key: Key("loading"),
                 )
               : Text(
                   widget.result,
-                  key: const Key("result"),
+                  key: Key("result"),
                 )
         ],
       ),

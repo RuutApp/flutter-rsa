@@ -1,112 +1,98 @@
 import 'dart:async';
-import 'dart:ffi';
-import 'dart:io' show Platform;
+import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:fast_rsa/fast_rsa.dart';
 import 'package:ffi/ffi.dart';
-import 'package:flutter/foundation.dart';
 import 'package:fast_rsa/bridge/ffi.dart';
 import 'package:fast_rsa/bridge/isolate.dart';
-import 'package:fast_rsa/fast_rsa.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as Path;
 
 class Binding {
   static final String _callFuncName = 'RSABridgeCall';
   static final String _libraryName = 'librsa_bridge';
-  static final Binding _instance = Binding._internal();
+  static final Binding _singleton = Binding._internal();
 
-  late final DynamicLibrary _library;
-
-  late final BridgeCallDart _bridgeCall;
+  late ffi.DynamicLibrary _library;
 
   factory Binding() {
-    return _instance;
+    return _singleton;
   }
 
   Binding._internal() {
     _library = openLib();
-    _bridgeCall =
-        _library.lookupFunction<BridgeCallC, BridgeCallDart>(_callFuncName);
   }
 
-  @pragma('vm:entry-point')
-  static void _callBridge(IsolateArguments args) {
-    var result = _instance.call(args.name, args.payload);
+  static callBridge(IsolateArguments args) async {
+    var result = await Binding().call(args.name, args.payload);
     args.port.send(result);
   }
 
   Future<Uint8List> callAsync(String name, Uint8List payload) async {
     final port = ReceivePort();
-    final completer = Completer<Uint8List>();
+    final args = IsolateArguments(name, payload, port.sendPort);
 
-    try {
-      final isolate = await Isolate.spawn(
-        _callBridge,
-        IsolateArguments(name, payload, port.sendPort),
-        errorsAreFatal: false,
-        debugName: '${_libraryName}_isolate',
-        onError: port.sendPort,
-      );
+    final isolate = await Isolate.spawn(callBridge, args);
 
-      port.listen((message) {
-        try {
-          if (message is Uint8List) {
-            completer.complete(message);
-          } else if (message is List && message.isNotEmpty) {
-            completer.completeError(message.first ?? "internal error");
-          } else {
-            completer.completeError("spawn error");
-          }
-        } finally {
-          port.close();
-          isolate.kill(priority: Isolate.beforeNextEvent);
-        }
-      });
+    Completer<Uint8List> completer = new Completer();
 
-      return completer.future;
-    } catch (e) {
+    port.listen((message) async {
+      completer.complete(message);
       port.close();
-      throw RSAException("Failed to start isolate: $e");
-    }
+      isolate.kill();
+    });
+    return completer.future;
   }
 
-  Uint8List call(String name, Uint8List payload) {
-    if (_bridgeCall == null) {
-      throw RSAException(
-          "FFI function ${_callFuncName} is not initialized. Check library loading.");
-    }
+  Future<Uint8List> call(String name, Uint8List payload) async {
+    final callable = _library
+        .lookup<ffi.NativeFunction<call_func>>(_callFuncName)
+        .asFunction<Call>();
 
-    final namePointer = name.toNativeUtf8();
-    final payloadPointer = malloc.allocate<Uint8>(payload.length);
-    payloadPointer.asTypedList(payload.length).setAll(0, payload);
+    final pointer = malloc<ffi.Uint8>(payload.length);
 
-    final result =
-        _bridgeCall(namePointer, payloadPointer.cast<Void>(), payload.length);
-    if (result.address == 0) {
-      throw RSAException(
-          "FFI function ${_callFuncName} returned null pointer. Check rsa-mobile implementation.");
+    // https://github.com/dart-lang/ffi/issues/27
+    // https://github.com/objectbox/objectbox-dart/issues/69
+    for (var i = 0; i < payload.length; i++) {
+      pointer[i] = payload[i];
     }
+    final payloadPointer = pointer.cast<ffi.Void>();
+    final namePointer = toUtf8(name);
+
+    final result = callable(namePointer, payloadPointer, payload.length);
 
     malloc.free(namePointer);
     malloc.free(payloadPointer);
 
-    handleError(result.ref.errorMessage, result);
-    final output = result.ref.toUint8List();
-    freeResult(result);
+    handleError(result.ref.error, result);
 
+    final output =
+        result.ref.message.cast<ffi.Uint8>().asTypedList(result.ref.size);
+    freeResult(result);
     return output;
   }
 
-  void handleError(String? error, Pointer<BytesReturn> result) {
-    if (error != null && error.isNotEmpty) {
+  void handleError(
+      ffi.Pointer<Utf8> error, ffi.Pointer<FFIBytesReturn> result) {
+    if (error.address != ffi.nullptr.address) {
+      var message = fromUtf8(error);
       freeResult(result);
-      throw RSAException(error);
+      throw new RSAException(message);
     }
   }
 
-  void freeResult(Pointer<BytesReturn> result) {
+  ffi.Pointer<Utf8> toUtf8(String? text) {
+    return text == null ? "".toNativeUtf8() : text.toNativeUtf8();
+  }
+
+  String fromUtf8(ffi.Pointer<Utf8>? text) {
+    return text == null ? "" : text.toDartString();
+  }
+
+  void freeResult(ffi.Pointer<FFIBytesReturn> result) {
     if (!Platform.isWindows) {
       malloc.free(result);
     }
@@ -140,7 +126,7 @@ class Binding {
     }
   }
 
-  DynamicLibrary openLib() {
+  ffi.DynamicLibrary openLib() {
     var isFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
 
     if (Platform.isMacOS || Platform.isIOS) {
@@ -150,13 +136,13 @@ class Binding {
         var ffiFile = Path.join(
             appDirectory.path, "Contents", "Frameworks", "$_libraryName.dylib");
         validateTestFFIFile(ffiFile);
-        return DynamicLibrary.open(ffiFile);
+        return ffi.DynamicLibrary.open(ffiFile);
       }
       if (Platform.isMacOS) {
-        return DynamicLibrary.open("$_libraryName.dylib");
+        return ffi.DynamicLibrary.open("$_libraryName.dylib");
       }
       if (Platform.isIOS) {
-        return DynamicLibrary.process();
+        return ffi.DynamicLibrary.process();
       }
     }
 
@@ -167,24 +153,24 @@ class Binding {
 
         var ffiFile = 'build/linux/$arch/debug/bundle/lib/$_libraryName.so';
         validateTestFFIFile(ffiFile);
-        return DynamicLibrary.open(ffiFile);
+        return ffi.DynamicLibrary.open(ffiFile);
       }
 
       if (Platform.isLinux) {
         try {
-          return DynamicLibrary.open("$_libraryName.so");
+          return ffi.DynamicLibrary.open("$_libraryName.so");
         } catch (e) {
           print(e);
           var binary = File("/proc/self/cmdline").readAsStringSync();
           var suggestedFile =
               Path.join(Path.dirname(binary), "lib", "$_libraryName.so");
-          return DynamicLibrary.open(suggestedFile);
+          return ffi.DynamicLibrary.open(suggestedFile);
         }
       }
 
       if (Platform.isAndroid) {
         try {
-          return DynamicLibrary.open("$_libraryName.so");
+          return ffi.DynamicLibrary.open("$_libraryName.so");
         } catch (e) {
           print("fallback to open DynamicLibrary on older devices");
           //fallback for devices that cannot load dynamic libraries by name: load the library with an absolute path
@@ -195,22 +181,19 @@ class Binding {
           appid = String.fromCharCodes(
               appid.codeUnits.where((element) => element != 0));
           final loadPath = "/data/data/$appid/lib/$_libraryName.so";
-          return DynamicLibrary.open(loadPath);
+          return ffi.DynamicLibrary.open(loadPath);
         }
       }
     }
 
     if (Platform.isWindows) {
       if (isFlutterTest) {
-        var arch =
-            Platform.resolvedExecutable.contains("x64") ? "x64" : "arm64";
-
-        var ffiFile = Path.canonicalize(Path.join(
-            r'build\windows', arch, r'runner\Debug', '$_libraryName.dll'));
+        var ffiFile = Path.canonicalize(
+            Path.join(r'build\windows\runner\Debug', '$_libraryName.dll'));
         validateTestFFIFile(ffiFile);
-        return DynamicLibrary.open(ffiFile);
+        return ffi.DynamicLibrary.open(ffiFile);
       }
-      return DynamicLibrary.open("$_libraryName.dll");
+      return ffi.DynamicLibrary.open("$_libraryName.dll");
     }
 
     throw UnsupportedError('Unknown platform: ${Platform.operatingSystem}');

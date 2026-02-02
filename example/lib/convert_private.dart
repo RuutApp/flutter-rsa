@@ -1,17 +1,23 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:fast_rsa/fast_rsa.dart';
 
-import 'package:fast_rsa_example/shared/button_widget.dart';
-import 'package:fast_rsa_example/shared/title_widget.dart';
+import 'package:rsa_example/main.dart';
+import 'package:rsa_example/shared/button_widget.dart';
+import 'package:rsa_example/shared/input_widget.dart';
+import 'package:rsa_example/shared/title_widget.dart';
 
 class ConvertPrivate extends StatefulWidget {
   const ConvertPrivate({
-    super.key,
+    Key? key,
     required this.title,
     required PKCS12KeyPair keyPair,
-  }) : keyPair = keyPair;
+  })  : keyPair = keyPair,
+        super(key: key);
 
   final PKCS12KeyPair keyPair;
   final String title;
@@ -36,7 +42,7 @@ class _ConvertPrivateState extends State<ConvertPrivate> {
             TitleWidget(widget.title),
             ButtonWidget(
               title: "To JWT",
-              key: const Key("jwt"),
+              key: Key("jwt"),
               result: _jwt,
               onPressed: () async {
                 var result = await RSA.convertPrivateKeyToJWK(
@@ -49,7 +55,7 @@ class _ConvertPrivateState extends State<ConvertPrivate> {
             ),
             ButtonWidget(
               title: "To PKCS1",
-              key: const Key("pkcs1"),
+              key: Key("pkcs1"),
               result: _pkcs1,
               onPressed: () async {
                 var result = await RSA.convertPrivateKeyToPKCS1(
@@ -62,7 +68,7 @@ class _ConvertPrivateState extends State<ConvertPrivate> {
             ),
             ButtonWidget(
               title: "To PKCS8",
-              key: const Key("pkcs8"),
+              key: Key("pkcs8"),
               result: _pkcs8,
               onPressed: () async {
                 var result = await RSA.convertPrivateKeyToPKCS8(
@@ -75,7 +81,7 @@ class _ConvertPrivateState extends State<ConvertPrivate> {
             ),
             ButtonWidget(
               title: "To PublicKey",
-              key: const Key("public-key"),
+              key: Key("public-key"),
               result: _publicKey,
               onPressed: () async {
                 var result = await RSA.convertPrivateKeyToPublicKey(

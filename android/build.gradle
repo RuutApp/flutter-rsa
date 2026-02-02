@@ -1,73 +1,53 @@
-group = "dev.jerson.fast_rsa"
-version = "1.0-SNAPSHOT"
+group 'dev.jerson.fat_rsa'
+version '1.0'
 
 buildscript {
-    ext.kotlin_version = "1.8.22"
     repositories {
         google()
         mavenCentral()
     }
 
     dependencies {
-        classpath("com.android.tools.build:gradle:8.1.0")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version")
+        classpath 'com.android.tools.build:gradle:8.3.2'
     }
 }
 
-allprojects {
+rootProject.allprojects {
     repositories {
         google()
         mavenCentral()
     }
 }
 
-apply plugin: "com.android.library"
-apply plugin: "kotlin-android"
+apply plugin: 'com.android.library'
 
 android {
+    // Conditional for compatibility with AGP <4.2.
     if (project.android.hasProperty("namespace")) {
-        namespace = "dev.jerson.fast_rsa"
+      namespace 'dev.jerson.fast_rsa'
     }
-
-    compileSdk = 34
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_1_8
-    }
-    
-    sourceSets {
-        main {
-            java.srcDirs += "src/main/kotlin"
-            jniLibs.srcDirs = ['src/main/jniLibs']
-        }
-        test {
-            java.srcDirs += "src/test/kotlin"
-        }
-    }
+    compileSdkVersion 34
 
     defaultConfig {
-        minSdk = 21
+        minSdkVersion 19
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
-
-    dependencies {
-        testImplementation("org.jetbrains.kotlin:kotlin-test")
-        testImplementation("org.mockito:mockito-core:5.0.0")
+    lintOptions {
+        disable 'InvalidPackage'
     }
+}
 
-    testOptions {
-        unitTests.all {
-            useJUnitPlatform()
+task nativeLibsToJar(type: Jar, description: 'create a jar archive of the native libs') {
+    destinationDirectory.set(file("$buildDir/native-libs"))
+    archiveBaseName = 'native-libs'
+    from fileTree(dir: 'libs', include: '**/*.so')
+    into 'lib/'
+}
 
-            testLogging {
-               events "passed", "skipped", "failed", "standardOut", "standardError"
-               outputs.upToDateWhen {false}
-               showStandardStreams = true
-            }
-        }
-    }
+tasks.withType(JavaCompile) {
+    compileTask -> compileTask.dependsOn(nativeLibsToJar)
+}
+
+dependencies {
+    api fileTree(dir: "$buildDir/native-libs", include: 'native-libs.jar')
 }
