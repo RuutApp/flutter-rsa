@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:fast_rsa/fast_rsa.dart';
 import 'package:ffi/ffi.dart';
@@ -26,28 +25,54 @@ class Binding {
     _library = openLib();
   }
 
-  static callBridge(IsolateArguments args) async {
-    var result = await Binding().call(args.name, args.payload);
+  @pragma('vm:entry-point')
+  static void callBridge(IsolateArguments args) {
+    var result = Binding().call(args.name, args.payload);
     args.port.send(result);
   }
 
   Future<Uint8List> callAsync(String name, Uint8List payload) async {
+    // Running the Go bridge inside a helper isolate is a known source of
+    // sporadic iOS startup crashes, so keep iOS on the caller isolate.
+    if (Platform.isIOS) {
+      return Future<Uint8List>.sync(() => call(name, payload));
+    }
+
     final port = ReceivePort();
     final args = IsolateArguments(name, payload, port.sendPort);
 
-    final isolate = await Isolate.spawn(callBridge, args);
+    final isolate = await Isolate.spawn(
+      callBridge,
+      args,
+      errorsAreFatal: false,
+      onError: port.sendPort,
+      onExit: port.sendPort,
+    );
 
     Completer<Uint8List> completer = new Completer();
 
     port.listen((message) async {
-      completer.complete(message);
+      if (!completer.isCompleted) {
+        if (message is Uint8List) {
+          completer.complete(message);
+        } else if (message is List && message.isNotEmpty) {
+          completer.completeError(
+            RSAException(message.first?.toString() ?? 'internal error'),
+          );
+        } else {
+          completer.completeError(
+            RSAException('bridge isolate exited without a result'),
+          );
+        }
+      }
+
       port.close();
-      isolate.kill();
+      isolate.kill(priority: Isolate.beforeNextEvent);
     });
     return completer.future;
   }
 
-  Future<Uint8List> call(String name, Uint8List payload) async {
+  Uint8List call(String name, Uint8List payload) {
     final callable = _library
         .lookup<ffi.NativeFunction<call_func>>(_callFuncName)
         .asFunction<Call>();
@@ -69,8 +94,9 @@ class Binding {
 
     handleError(result.ref.error, result);
 
-    final output =
-        result.ref.message.cast<ffi.Uint8>().asTypedList(result.ref.size);
+    final output = Uint8List.fromList(
+      result.ref.message.cast<ffi.Uint8>().asTypedList(result.ref.size),
+    );
     freeResult(result);
     return output;
   }

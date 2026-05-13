@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import RSABridge
 
 public class SwiftFastRsaPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -9,6 +10,16 @@ public class SwiftFastRsaPlugin: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    result("iOS " + UIDevice.current.systemVersion)
+    switch call.method {
+    case "getPlatformVersion":
+      result("iOS " + UIDevice.current.systemVersion)
+    case "init":
+      _ = RSABridge.RSAEncodeText(nil, nil)
+      _ = RSABridge.RSABridgeCall(nil, nil, 0)
+      _ = RSABridge.RSADecodeText(nil, 0, nil, 0, 0, 0)
+      result("success")
+    default:
+      result(FlutterMethodNotImplemented)
+    }
   }
 }
